@@ -1,0 +1,72 @@
+# Adaptive MoE-SVD Lab — configuração para Kaggle (CPU, ~30 GB RAM)
+# Uso: amcl --config configs/kaggle.yaml --run-name olmoe_kaggle --targets 20
+model:
+  id: "allenai/OLMoE-1B-7B-0924"
+  format: "safetensors"
+  dtype: "bfloat16"        # CPU-friendly; use "float16" na GPU
+  local_path: null
+  trust_remote_code: false
+
+hardware:
+  device: "cpu"
+  max_ram_gb: 28
+  sequential_experts: true
+  checkpoint_interval: 1
+
+calibration:
+  dataset: "wikitext"
+  dataset_config: "wikitext-2-raw-v1"
+  split: "train"
+  local_text_path: null
+  samples: 32              # reduza para o primeiro teste no Kaggle
+  sequence_length: 512
+  batch_size: 1
+  seed: 42
+  covariance_full_dim_limit: 1024
+  ridge_lambda: 1.0e-3
+  outlier_sigma: 6.0
+
+compression:
+  method: "moe_svd"
+  targets: [0.20]          # comece por 20%; amplie depois (30/40/...)
+  min_rank: 32
+  max_rank: 512
+  selective_decomposition: true
+  activation_weighting: true
+  sensitivity_rank_power: 1.0
+  sensitivity_max_experts_per_layer: 4
+  share_v_matrix: true
+  trim_u_matrices: true
+  top_k_u: 2
+  expert_trimming:
+    enabled: false
+    keep_ratio: 0.75
+    min_experts_per_layer: 2
+
+analysis:
+  enabled: false
+  layers: null
+  max_experts_per_layer: 4
+  redundancy_threshold: 0.95
+  fisher_samples: 4
+  ablation_samples: 0
+  ablation_layers: null
+  ablation_experts_per_layer: 1
+  seed: 42
+
+validation:
+  max_perplexity_increase: 0.10
+  compare_original: true
+  reject_invalid_models: true
+  eval_samples: 8
+  eval_sequence_length: 256
+  speed_tokens: 16
+
+output:
+  save_factors: true
+  save_report: true
+  format: "safetensors"
+  dir: "results"
+  checkpoints_dir: "checkpoints"
+  logs_dir: "logs"
+  export_dense: false

@@ -1,0 +1,10 @@
+torch
+transformers
+safetensors
+scipy
+numpy
+pyyaml
+psutil
+tqdm
+datasets
+accelerate

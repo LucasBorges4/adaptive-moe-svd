@@ -82,12 +82,14 @@ def peak_ram_gb() -> float:
 
 
 def model_weight_bytes(model: torch.nn.Module) -> int:
-    seen = set()
+    seen: set[int] = set()
     total = 0
     for p in model.parameters():
-        if id(p.data_ptr()) in seen:
+        ptr = int(p.data_ptr())
+        if ptr != 0 and ptr in seen:
             continue
-        seen.add(id(p.data_ptr()))
+        if ptr != 0:
+            seen.add(ptr)
         total += p.numel() * p.element_size()
     return total
 

@@ -14,8 +14,9 @@ hardware:
   checkpoint_interval: 1    # salva estado a cada N camadas
 
 calibration:
-  dataset: "wikitext"
+  dataset: "Salesforce/wikitext"
   dataset_config: "wikitext-2-raw-v1"
+  dataset_revision: null
   split: "train"
   local_text_path: null     # fallback offline (.txt/.jsonl)
   samples: 128

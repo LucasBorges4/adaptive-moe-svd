@@ -32,7 +32,26 @@ def _read_local_text(path: str) -> list[str]:
     return [p.read_text(encoding="utf-8", errors="ignore")]
 
 
-def _read_hf_dataset(name: str, config: str | None, split: str) -> list[str]:
+# Nomes legados sem namespace que o huggingface_hub recente rejeita
+# ("Repository id must be 'namespace/name'"). Os IDs atuais do Hub são:
+_DATASET_ALIASES = {
+    "wikitext": "Salesforce/wikitext",
+    "c4": "allenai/c4",
+    "pile": "monology/pile-uncopyrighted",
+    "ptb-text-only": "ptb-text-only/ptb_text_only",
+}
+
+
+def resolve_dataset_id(name: str) -> str:
+    """Normaliza IDs legados (ex.: ``wikitext``) para ``namespace/nome``."""
+    name = str(name).strip().strip("/")
+    if "/" in name:
+        return name
+    return _DATASET_ALIASES.get(name, name)
+
+
+def _read_hf_dataset(name: str, config: str | None, split: str,
+                     revision: str | None = None) -> list[str]:
     try:
         from datasets import load_dataset  # type: ignore
     except ImportError as exc:  # pragma: no cover
@@ -40,12 +59,21 @@ def _read_hf_dataset(name: str, config: str | None, split: str) -> list[str]:
             "pacote 'datasets' não instalado; use local_text_path ou instale "
             "'datasets' (pip install datasets)"
         ) from exc
-    ds = load_dataset(name, config, split=split)
+    resolved = resolve_dataset_id(name)
+    kwargs = {"split": split}
+    if revision:
+        kwargs["revision"] = revision
+    ds = load_dataset(resolved, config, **kwargs)
     texts = []
     for row in ds:
         t = row.get("text") or row.get("content") or row.get("prompt") or ""
         if t:
             texts.append(str(t))
+    if not texts:
+        raise ValueError(
+            f"dataset '{resolved}' (config={config!r}, split={split!r}) não "
+            "retornou textos nas colunas text/content/prompt"
+        )
     return texts
 
 
@@ -68,7 +96,10 @@ def build_token_stream(cfg: dict[str, Any], tokenizer=None,
     if local:
         texts = _read_local_text(local)
     else:
-        texts = _read_hf_dataset(name, cfg.get("dataset_config"), cfg.get("split", "train"))
+        texts = _read_hf_dataset(
+            name, cfg.get("dataset_config"), cfg.get("split", "train"),
+            revision=cfg.get("dataset_revision"),
+        )
     if tokenizer is None:
         raise ValueError("tokenizer é obrigatório para datasets de texto")
     if hasattr(tokenizer, "eos_token_id") and tokenizer.eos_token_id is not None:

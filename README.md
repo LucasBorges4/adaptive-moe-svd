@@ -69,7 +69,15 @@ sensibilidade a uma amostra determinística por camada (os demais usam a média)
 - `dim > limite` (ex.: hidden 2048 do OLMoE): aproximação **diagonal**
   `C ≈ diag(mean(x²)) + λI` (estilo ASVD). Memória O(dim) por matriz, em vez
   de O(dim²) — sem isso, 16 camadas × 64 experts × 2 projeções × 16 MB
-  estourariam os 25 GB.
+  estourariam os 25 GB. Atenção: no OLMoE o `down_proj` tem entrada 1024;
+  com o limite default 1024 ele ainda usaria covariância completa (~8,6 GB).
+  O `configs/kaggle.yaml` usa `covariance_full_dim_limit: 512` para manter
+  tudo diagonal no Kaggle (~30 GB de RAM).
+
+### 3.2.1 Nome do dataset
+O `huggingface_hub` atual exige `namespace/nome`; `wikitext` foi alterado para
+`Salesforce/wikitext` nos configs. `dataset_loader.resolve_dataset_id` também
+traduz aliases legados (`wikitext`, `c4`, `pile`, `ptb-text-only`).
 
 ### 3.3 MoE-SVD
 `W_aw = W L`, `W_aw = U Σ Vᵀ`, `W' = U_r Σ_r V_rᵀ L⁻¹ = A_r B_r`.

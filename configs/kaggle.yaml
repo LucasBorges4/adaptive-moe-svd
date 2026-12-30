@@ -14,15 +14,16 @@ hardware:
   checkpoint_interval: 1
 
 calibration:
-  dataset: "wikitext"
+  dataset: "Salesforce/wikitext"
   dataset_config: "wikitext-2-raw-v1"
+  dataset_revision: null
   split: "train"
   local_text_path: null
   samples: 32              # reduza para o primeiro teste no Kaggle
   sequence_length: 512
   batch_size: 1
   seed: 42
-  covariance_full_dim_limit: 1024
+  covariance_full_dim_limit: 512   # OLMoE: hidden 2048 e down_proj 1024 -> diagonal (economiza ~8.6 GB)
   ridge_lambda: 1.0e-3
   outlier_sigma: 6.0
 

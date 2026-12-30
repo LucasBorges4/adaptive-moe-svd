@@ -52,15 +52,37 @@ def test_activation_svd_full_rank_reconstructs():
     assert 0.0 < err < 1.0
 
 
+def _fused_records(model, spec, rank=16, cid_fn=None):
+    """Gera registros lowrank para qualquer layout fundido (gate_up/down)."""
+    records = {}
+    for ls in spec.layers:
+        for proj in sorted({m.proj for m in ls.matrices}):
+            recs = {}
+            for m in ls.matrices:
+                if m.proj != proj:
+                    continue
+                W = get_expert_weight(model, m).detach().float()
+                U, S, Vh = torch.linalg.svd(W, full_matrices=False)
+                r = min(rank, S.numel())
+                A = U[:, :r] * S[:r]
+                B = Vh[:r]
+                cid = cid_fn(m) if cid_fn else "c0"
+                recs[m.expert] = {"kind": "lowrank", "A": A, "B": B, "cid": cid}
+            records[(ls.layer, proj)] = recs
+    return records
+
+
 def test_inspect_mixtral_and_olmoe():
     mixtral = _tiny_mixtral()
     spec = inspect_model(mixtral, "tiny-mixtral")
     assert not spec.dense
     assert len(spec.layers) == 2
     assert spec.num_experts == 4 and spec.top_k == 2
-    assert spec.expert_matrix_count() == 2 * 4 * 3
+    # transformers 5.x: MixtralExperts fundido (gate_up_proj + down_proj)
+    assert spec.expert_matrix_count() == 2 * 4 * 2
     projs = {m.proj for m in spec.layers[0].matrices}
-    assert projs == {"w1", "w2", "w3"}
+    assert projs == {"gate_up_proj", "down_proj"}
+    assert all(l.fused for l in spec.layers)
 
     olmoe = _tiny_olmoe()
     spec_o = inspect_model(olmoe, "tiny-olmoe")
@@ -87,9 +109,9 @@ def test_rank_plan_respects_budget_and_bounds():
 
 def test_matrix_sharing_refits_shared_B():
     torch.manual_seed(2)
-    W1 = torch.randn(64, 48)
-    W2 = W1 + 1e-2 * torch.randn(64, 48)
-    mats = []
+    # matrizes de posto 4 (cabe em rank 8): aproximação deve ser quase exata
+    W1 = torch.randn(64, 4) @ torch.randn(4, 48)
+    W2 = W1 + 1e-2 * torch.randn(64, 4) @ torch.randn(4, 48)
     entries = []
     for i, W in enumerate((W1, W2)):
         U, S, Vh = torch.linalg.svd(W, full_matrices=False)
@@ -99,32 +121,22 @@ def test_matrix_sharing_refits_shared_B():
             key=f"k{i}", layer=0, proj="w1", expert=i, W=W, A=A, B=B,
             importance=1.0 - 0.1 * i,
         ))
-        mats.append((W, A, B))
     report = share_right_factors(entries, top_k_u=1, share_v=True)
     assert report.n_clusters[(0, "w1")] == 1
-    # A do expert 0 é re-ajustado ao B do âncora (que é o próprio B)
-    for i, (W, A, B) in enumerate(mats):
-        A_new = report.new_A[f"k{i}"]
-        err = (W - A_new @ B).norm() / W.norm()
+    # A é re-ajustado ao B compartilhado do cluster
+    for i, W in enumerate((W1, W2)):
+        key = f"k{i}"
+        cid = report.assignments[key]
+        B_shared = report.shared_B[cid]
+        A_new = report.new_A[key]
+        err = (W - A_new @ B_shared).norm() / W.norm()
         assert float(err) < 0.05
 
 
 def test_mixtral_factorized_roundtrip(tmp_path):
     model = _tiny_mixtral()
     spec = inspect_model(model, "tiny")
-    records = {}
-    for ls in spec.layers:
-        for proj in ("w1", "w2", "w3"):
-            recs = {}
-            for m in ls.matrices:
-                if m.proj != proj:
-                    continue
-                W = get_expert_weight(model, m).detach().float()
-                U, S, Vh = torch.linalg.svd(W, full_matrices=False)
-                A = U[:, :16] * S[:16]
-                B = Vh[:16]
-                recs[m.expert] = {"kind": "lowrank", "A": A, "B": B, "cid": "c0"}
-            records[(ls.layer, proj)] = recs
+    records = _fused_records(model, spec, rank=16)
 
     ckpt = tmp_path / "ckpt"
     manifest = save_factorized_checkpoint(model, spec, records, ckpt)
@@ -149,19 +161,10 @@ def test_olmoe_fused_factorized_roundtrip(tmp_path):
     model = _tiny_olmoe()
     spec = inspect_model(model, "tiny-olmoe")
     ls = spec.layers[0]
-    records = {}
-    for proj in ("gate_up_proj", "down_proj"):
-        recs = {}
-        for m in ls.matrices:
-            if m.proj != proj:
-                continue
-            W = get_expert_weight(model, m).detach().float()
-            U, S, Vh = torch.linalg.svd(W, full_matrices=False)
-            A = U[:, :24] * S[:24]
-            B = Vh[:24]
-            cid = "c0" if m.expert % 2 == 0 else "c1"
-            recs[m.expert] = {"kind": "lowrank", "A": A, "B": B, "cid": cid}
-        records[(ls.layer, proj)] = recs
+    records = _fused_records(
+        model, spec, rank=24,
+        cid_fn=lambda m: "c0" if m.expert % 2 == 0 else "c1",
+    )
 
     ckpt = tmp_path / "ckpt_olmoe"
     manifest = save_factorized_checkpoint(model, spec, records, ckpt)

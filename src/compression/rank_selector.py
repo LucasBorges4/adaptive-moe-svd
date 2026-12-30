@@ -65,7 +65,9 @@ def _ranks_for_alpha(spec: MoEModelSpec, alpha: float, min_rank: int, max_rank: 
         if allowed_layers is not None and m.layer not in allowed_layers:
             continue
         rmax = min(m.out_features, m.in_features, max_rank)
-        full[m.key] = rmax
+        # posto máximo VERDADEIRO (sem cap) — só se pula decomposição quando
+        # o rank escolhido atinge o posto completo da matriz
+        full[m.key] = min(m.out_features, m.in_features)
         w = layer_weights.get(m.layer, 1.0)
         r = int(round(alpha * rmax * w))
         r = max(min_rank, min(max_rank, r))

@@ -55,8 +55,15 @@ class ActivationSVD:
         self.use_activation_weighting = use_activation_weighting
         self.ridge = ridge
 
-    def fit(self, W: torch.Tensor, covariance: torch.Tensor | None = None) -> SVDResult:
-        """W: [out, in]; covariance: C [in, in] (opcional)."""
+    def fit(self, W: torch.Tensor, covariance: torch.Tensor | None = None,
+            rank: int | None = None, oversample: int = 10,
+            randomized_min_dim: int = 256) -> SVDResult:
+        """W: [out, in]; covariance: C [in, in] (opcional).
+
+        Se ``rank`` for informado e muito menor que min(out, in), usa SVD
+        aleatorizada (``torch.svd_lowrank``) para acelerar em CPU. Caso
+        contrário, usa SVD completa (LAPACK).
+        """
         W32 = W.detach().to(torch.float32)
         out_f, in_f = W32.shape
         if covariance is not None and self.use_activation_weighting:
@@ -69,18 +76,29 @@ class ActivationSVD:
             L = None
             W_aw = W32
 
-        U, S, Vh = torch.linalg.svd(W_aw, full_matrices=False)
-        # A = U Σ ; B = V^T L^{-1}
-        A = U * S.unsqueeze(0)
+        min_dim = min(out_f, in_f)
+        use_randomized = (
+            rank is not None and min_dim >= randomized_min_dim
+            and int(rank) + oversample < 0.5 * min_dim
+        )
+        if use_randomized:
+            q = min(int(rank) + oversample, min_dim)
+            U, S, V = torch.svd_lowrank(W_aw, q=q, niter=2)
+            # torch.svd_lowrank: W_aw ≈ U diag(S) V^T (V: [in, q])
+            A = U * S.unsqueeze(0)
+            Vh = V.T
+        else:
+            U, S, Vh = torch.linalg.svd(W_aw, full_matrices=False)
+            A = U * S.unsqueeze(0)
+        # B = V^T L^{-1}
         if L is not None:
             Linv = torch.linalg.inv(L)
             B = Vh @ Linv
         else:
             B = Vh
         k = S.numel()
-        # remove componentes nulos residuais para não gerar NaN em ranks altos
         return SVDResult(A=A.contiguous(), B=B.contiguous(), singular_values=S,
-                         full_rank=k, in_features=in_f, out_features=out_f)
+                         full_rank=min_dim, in_features=in_f, out_features=out_f)
 
     @staticmethod
     def _cholesky(C: torch.Tensor) -> torch.Tensor:

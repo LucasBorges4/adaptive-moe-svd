@@ -108,7 +108,6 @@ def _update_config(cfg, new_experts: int, new_top_k: int) -> None:
 def apply_trimming(model: nn.Module, spec: MoEModelSpec,
                    plan: TrimmingPlan) -> MoEModelSpec:
     """Aplica o plano de poda in-place e devolve o novo spec."""
-    blocks = dict(_find_moe_blocks(model))
     for ls in spec.layers:
         if ls.layer not in plan.keep:
             continue

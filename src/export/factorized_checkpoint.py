@@ -209,7 +209,7 @@ def save_factorized_checkpoint(
                     # deduplica B: por cluster (cid) quando disponível,
                     # senão por identidade/armazenamento do tensor
                     if rec.get("cid") is not None:
-                        sid = ("cid", str(rec["cid"]))
+                        sid = ("cid", ls.layer, proj, str(rec["cid"]))
                     else:
                         sid = ("obj", id(rec["B"]), int(B.data_ptr()))
                     bid_key = b_key_by_id.get(sid)
@@ -354,8 +354,8 @@ def load_factorized_checkpoint(path: str | Path, device: str = "cpu",
             projs = {e["proj"] for e in entries}
             if projs != {"gate_up_proj", "down_proj"}:
                 raise NotImplementedError(
-                    f"layout fundido fatorizado suportado apenas para OLMoE "
-                    f"(gate_up_proj+down_proj); encontrado {sorted(projs)}"
+                    f"layout fundido fatorizado suportado apenas para experts "
+                    f"gate_up_proj+down_proj (OLMoE/Mixtral 5.x); encontrado {sorted(projs)}"
                 )
             old_experts = block.experts
             act_fn = getattr(old_experts, "act_fn", None)

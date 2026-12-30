@@ -33,7 +33,9 @@ compression:
   targets: [0.20, 0.30, 0.40, 0.50, 0.60]  # redução de parâmetros dos experts
 
   min_rank: 32
-  max_rank: 512
+  # Com share_v_matrix e top_k_u=2 em 64 experts, max_rank=512 implica
+  # redução mínima de ~66% (todas as metas colapsam). 1536 permite 20–60%.
+  max_rank: 1536
 
   selective_decomposition: true
   activation_weighting: true

@@ -30,11 +30,11 @@ compression:
   method: "moe_svd"
   targets: [0.20]          # comece por 20%; amplie depois (30/40/...)
   min_rank: 32
-  max_rank: 512
+  max_rank: 1536          # ver nota em configs/default.yaml
   selective_decomposition: true
   activation_weighting: true
   sensitivity_rank_power: 1.0
-  sensitivity_max_experts_per_layer: 4
+  sensitivity_max_experts_per_layer: 2
   share_v_matrix: true
   trim_u_matrices: true
   top_k_u: 2

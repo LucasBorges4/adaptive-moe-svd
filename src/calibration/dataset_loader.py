@@ -49,8 +49,13 @@ def _read_hf_dataset(name: str, config: str | None, split: str) -> list[str]:
     return texts
 
 
-def build_token_stream(cfg: dict[str, Any], tokenizer=None) -> list[int]:
-    """Devolve um stream de tokens a partir da configuração de calibração."""
+def build_token_stream(cfg: dict[str, Any], tokenizer=None,
+                       max_tokens: int | None = None) -> list[int]:
+    """Devolve um stream de tokens a partir da configuração de calibração.
+
+    ``max_tokens`` interrompe a tokenização cedo (evita processar o corpus
+    inteiro só para usar algumas amostras).
+    """
     name = str(cfg.get("dataset", "wikitext"))
     if name == "synthetic":
         seed = int(cfg.get("seed", 42))
@@ -76,6 +81,8 @@ def build_token_stream(cfg: dict[str, Any], tokenizer=None) -> list[int]:
         cur = enc["input_ids"] if isinstance(enc, dict) else list(enc)
         ids.extend(cur)
         ids.extend(sep)
+        if max_tokens is not None and len(ids) >= max_tokens:
+            break
     return ids
 
 
@@ -86,7 +93,8 @@ def build_samples(cfg: dict[str, Any], tokenizer=None, max_samples: int | None =
     seq_len = int(cfg.get("sequence_length", 128))
     samples = int(cfg.get("samples", 8)) if max_samples is None else int(max_samples)
     offset_samples = int(cfg.get("start_offset_samples", 0))
-    stream = build_token_stream(cfg, tokenizer)
+    needed = (offset_samples + samples) * seq_len + 1
+    stream = build_token_stream(cfg, tokenizer, max_tokens=needed)
     if len(stream) < seq_len + 1:
         raise ValueError(
             f"stream de tokens insuficiente ({len(stream)}) para sequence_length={seq_len}"

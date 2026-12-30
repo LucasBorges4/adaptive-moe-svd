@@ -470,8 +470,8 @@ class AMCLPipeline:
                     if st is not None:
                         cov = st.covariance()
                 t0 = time.perf_counter()
-                fit = svd_engine.fit(W, cov)
                 r = int(plan.ranks[m.key])
+                fit = svd_engine.fit(W, cov, rank=r)
                 trunc = fit.truncated(r)
                 t_svd += time.perf_counter() - t0
                 err = weighted_reconstruction_error(W, trunc.A, trunc.B, cov)
@@ -558,6 +558,13 @@ class AMCLPipeline:
             tag, target * 100, plan.achieved_reduction * 100,
             "ok" if plan.reachable else "INALCANÇÁVEL", plan.alpha,
         )
+        if plan.reachable and plan.achieved_reduction > target + 0.03:
+            log.warning(
+                "[%s] overshoot: com max_rank=%s e share_v este alvo exige no mínimo "
+                "%.1f%% de redução. Aumente max_rank (ex.: 1536) ou desligue "
+                "share_v_matrix para obter metas mais graduais.",
+                tag, ccfg.get("max_rank"), plan.achieved_reduction * 100,
+            )
 
         records: dict[tuple[int, str], dict[int, dict]] = {}
         errors: dict[str, float] = {}

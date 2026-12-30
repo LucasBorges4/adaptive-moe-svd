@@ -83,7 +83,12 @@ def _find_moe_blocks(model: nn.Module) -> list[tuple[str, nn.Module]]:
             layer_idx = len(found)
         found.append((layer_idx, origin_name(name), module))
     found.sort(key=lambda x: (x[0], x[1]))
-    return [(n, m) for _, n, m in found]
+    return found
+
+
+def find_moe_blocks(model: nn.Module) -> list[tuple[int, str, nn.Module]]:
+    """Público: lista de (layer_idx, block_name, experts_module)."""
+    return _find_moe_blocks(model)
 
 
 def origin_name(name: str) -> str:

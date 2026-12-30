@@ -85,6 +85,17 @@ busca binária em `α` para atingir `1 - target_reduction` dos parâmetros dos
 experts. Matrizes cujo rank atinge o máximo são mantidas intactas
 (`selective_decomposition`).
 
+### 3.4.1 Orçamento de ranks com compartilhamento (atenção ao `max_rank`)
+Com `share_v_matrix: true` e `top_k_u: 2` em um MoE de 64 experts (OLMoE), o
+custo de B fica diluído e `max_rank: 512` já implica **redução mínima de ~66%**
+— as metas 20/30/40/50% colapsariam para o mesmo plano (o pipeline agora
+emite um aviso de *overshoot*). O default foi ajustado para `max_rank: 1536`,
+faixa que permite experimentos graduais de 20% a 60% no OLMoE. Para metas
+muito leves, desligue `share_v_matrix` ou aumente `top_k_u`.
+
+`selective_decomposition` só mantém uma matriz intacta quando o rank escolhido
+atinge o posto completo real (`min(out, in)`), e não o `max_rank`.
+
 ### 3.5 Compartilhamento de V / `top_k_u`
 Interpretação adotada (documentada, já que o pseudocódigo do artigo é
 simplificado): `top_k_u` é o número de **clusters de B** por projeção/camada.
@@ -224,9 +235,12 @@ para usá-la futuramente basta mudar `hardware.device` para `"cuda"` e
    `manifest.json` e execute os fatores (este repositório fornece o loader
    PyTorch). Para converter para GGUF, use `materialize_factorized_model` e
    aceite o tamanho denso.
-2. **Arquiteturas**: suporte validado por desenho para OLMoE (fundido) e
-   famílias ModuleList tipo Mixtral/Qwen; outros layouts fundidos levantam
-   `NotImplementedError` explícito no loader/coletor.
+2. **Arquiteturas**: suporte para experts fundidos `gate_up_proj` + `down_proj`
+   (OLMoE e Mixtral no transformers 5.x) e para ModuleList estilo Mixtral/Qwen
+   em versões antigas; outros layouts levantam `NotImplementedError` explícito.
+   A SVD usa `torch.svd_lowrank` automaticamente quando o rank é pequeno em
+   relação a `min(out, in)`; ranks altos usam SVD completa (LAPACK, mais lenta
+   em CPU — no Kaggle, comece com uma meta (20%) ou poucas camadas).
 3. **Escala**: o modelo original precisa caber na RAM durante a compressão
    (OLMoE 1B-7B em fp16 ≈ 14 GB + buffers; estimador avisa se exceder
    `max_ram_gb`). Carregamento camada-a-camada a partir de safetensors e

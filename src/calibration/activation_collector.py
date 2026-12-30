@@ -201,11 +201,11 @@ class ActivationCollector:
         def hook(_mod, inp, _out, ls=ls, act_fn=act_fn):
             if not inp or not torch.is_tensor(inp[0]):
                 return
-            hidden = inp[0].detach().reshape(-1, ls.matrices[0].in_features)
-            H = hidden.shape[1]
-            # W_gu: [E, 2I, H]
+            # W_gu: [E, 2I, H] -> H é a dimensão de entrada do gate_up
             w_gu = self.model.get_parameter(f"{ls.block_name}.experts.gate_up_proj")
             w_down = self.model.get_parameter(f"{ls.block_name}.experts.down_proj")
+            H = int(w_gu.shape[-1])
+            hidden = inp[0].detach().reshape(-1, H)
             idx = self._pending_router.get(ls.layer)
             if idx is None:
                 return
